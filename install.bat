@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 REM ============================================================
 REM  B 站视频信息抓取工具  -  首次安装脚本
 REM
@@ -8,9 +8,13 @@ REM    2. 创建虚拟环境 venv\
 REM    3. 用清华镜像装依赖（快，国内友好）
 REM
 REM  之后日常使用直接双击 start.bat 即可
+REM
+REM  v3.1.2 修复：同 start.bat，加 UTF-8 BOM + PYTHONUTF8/IOENCODING
+REM  否则 cmd 按 GBK 读 UTF-8 文件导致中文 echo 全乱码
 REM ============================================================
 
-chcp 65001 >nul
+REM 让 cmd 用 UTF-8 显示中文（必须放最前面）
+chcp 65001 >nul 2>&1
 title B 站视频信息抓取工具 - 首次安装
 cls
 
@@ -19,6 +23,10 @@ echo  ============================================
 echo   B 站视频信息抓取工具  -  首次安装
 echo  ============================================
 echo.
+
+REM 强制 Python 用 UTF-8 输出（避免 Windows GBK 终端乱码 + pip 中文错误信息乱码）
+set PYTHONUTF8=1
+set PYTHONIOENCODING=utf-8
 
 REM ---- 1) 检查 Python ----
 echo  [1/3] 检查 Python 环境...
