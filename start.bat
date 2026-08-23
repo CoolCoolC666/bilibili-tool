@@ -42,20 +42,8 @@ echo  按 Ctrl+C 可停止服务
 echo.
 
 REM 后台等 Flask 端口就绪后自动打开浏览器
-REM 用 PowerShell 隐藏窗口 + 轮询端口（最多 30 秒），避免开新 cmd 窗口
-start /min "" powershell -NoProfile -WindowStyle Hidden -Command ^
-    "$port=5050; ^
-     for($i=0;$i -lt 30;$i++){ ^
-       try { ^
-         $client=New-Object System.Net.Sockets.TcpClient; ^
-         $client.Connect('127.0.0.1',$port); ^
-         $client.Close(); ^
-         Start-Process 'http://127.0.0.1:5050'; ^
-         exit 0 ^
-       } catch { ^
-         Start-Sleep -Seconds 1 ^
-       } ^
-     }"
+REM 用独立 .ps1 文件（避开 start 命令 ^ 续行解析问题，v3.1.2 修复）
+start /min "" powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0tools\open_browser.ps1"
 
 python run_web.py
 
