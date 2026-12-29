@@ -174,7 +174,6 @@ def _run_subcommand(argv):
             return 0
 
         if args.author_cmd == "detail":
-            from bilibili_tool.fetcher import BilibiliVideoFetcher
             from bilibili_tool.author_detail import AuthorDetailExporter
             vfetcher = BilibiliVideoFetcher(
                 max_retries=args.retry,
@@ -422,7 +421,6 @@ def main(argv=None) -> int:
         if not args.from_file:
             print("[!] --author-detail 需要配合 --from-file 指定阶段 1 导出的 CSV")
             return 1
-        from bilibili_tool.fetcher import BilibiliVideoFetcher
         vfetcher = BilibiliVideoFetcher(
             max_retries=args.retry,
             timeout=args.timeout,
