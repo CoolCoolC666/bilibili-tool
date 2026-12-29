@@ -6,6 +6,7 @@ from unittest.mock import patch, MagicMock
 import requests
 
 from bilibili_tool.uapi import (
+    AuthorArchiveChain,
     SelfWbiProvider,
     SelfLegacyProvider,
     UapiError,
@@ -198,6 +199,44 @@ class TestSelfLegacyProvider(unittest.TestCase):
         p = SelfLegacyProvider()
         with self.assertRaises(ValueError):
             p.fetch_author_archives(uid=-1)
+
+
+class TestSelfWbiRiskControlFallback(unittest.TestCase):
+    """v3.1.3+：self-wbi 被 B 站风控时，空结果也要触发降级链。"""
+
+    def test_empty_with_risk_code_raises_rate_limit(self):
+        p = SelfWbiProvider()
+        p.fetcher = MagicMock()
+        p.fetcher.fetch_author_archives_raw.return_value = []
+        p.fetcher.last_error_code = -799
+        with self.assertRaises(UapiRateLimitError):
+            p.fetch_author_archives(uid=123)
+
+    def test_empty_without_error_returns_empty(self):
+        """正常空结果（UP 主确实没投稿）不抛错。"""
+        p = SelfWbiProvider()
+        p.fetcher = MagicMock()
+        p.fetcher.fetch_author_archives_raw.return_value = []
+        p.fetcher.last_error_code = None
+        self.assertEqual(p.fetch_author_archives(uid=123), [])
+
+    def test_chain_falls_back_to_uapis_on_risk_control(self):
+        """chain：[self-wbi(风控) → p2] 时切到 p2。"""
+        p1 = SelfWbiProvider()
+        p1.fetcher = MagicMock()
+        p1.fetcher.fetch_author_archives_raw.return_value = []
+        p1.fetcher.last_error_code = 412
+        p2 = MagicMock()
+        p2.name = "uapis.cn"
+        p2.last_reported_total = 1
+        p2.fetch_author_archives.return_value = [
+            {"bvid": "BV1fallback", "title": "fallback", "pubdate": 1758000000},
+        ]
+        chain = AuthorArchiveChain([p1, p2])
+        result = chain.fetch_author_archives(uid=123)
+        self.assertEqual(result[0]["bvid"], "BV1fallback")
+        self.assertEqual(result[0]["_chain"], "uapis.cn")
+        p2.fetch_author_archives.assert_called_once()
 
 
 if __name__ == "__main__":
