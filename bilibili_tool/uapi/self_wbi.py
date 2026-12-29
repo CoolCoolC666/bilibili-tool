@@ -30,6 +30,8 @@ class SelfWbiProvider(ArchiveProvider):
     description = (
         "自主 WBI 签名调用 B 站官方接口（v2.9.1+，免费，受 B 站风控）"
     )
+    # v3.1.3+：出现这些错误码时视为被风控/限流，空结果也要触发降级链
+    FALLBACK_ERROR_CODES = frozenset({-799, -352, -403, -509, 412})
     requires_key = False
     key_hint = ""
     key_prefix = ""
@@ -82,9 +84,19 @@ class SelfWbiProvider(ArchiveProvider):
         except requests.RequestException as e:
             raise UapiError(f"self-wbi 网络错误：{e}") from e
 
-        # 注：AuthorVideoFetcher 已把 -799 / 404 转成"返回空列表"
-        # 所以这里的 archives 永远是干净的结果
-        # 但若 fetcher 抛了 B 站业务错误（理论不会），会冒泡成 UapiError
+        # v3.1.3+：B 站风控 / 限流时（HTTP 412、-799、-352、-403、-509），
+        # AuthorVideoFetcher 会返回空列表并记录 last_error_code。
+        # 这里要把“空结果 + 风控错误码”转成 UapiRateLimitError，
+        # 降级链才会切换到 uapis.cn，而不是把 0 条当成抓取成功。
+        last_code = getattr(self.fetcher, "last_error_code", None)
+        if (
+            not archives
+            and isinstance(last_code, int)
+            and last_code in self.FALLBACK_ERROR_CODES
+        ):
+            raise UapiRateLimitError(
+                f"self-wbi 被 B 站风控/限流（code={last_code}），建议降级到下一个数据源"
+            )
 
         # 客户端 keyword 过滤（wbi 端点不原生支持）
         if keyword:
