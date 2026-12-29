@@ -66,6 +66,9 @@ class AuthorVideoFetcher:
         self.wbi_cache = wbi_cache or WbiKeyCache(sess=self.sess)
         # v3.0.9+ 翻页间隔：min 0 = 不 sleep；默认 300ms 保留旧行为
         self.interval_ms = max(0, int(interval_ms))
+        # v3.1.3+：记录最近一次请求的错误（HTTP 状态码或 B 站业务 code），
+        # 供 SelfWbiProvider 判断空结果是“UP 主没有投稿”还是“被风控限流”。
+        self.last_error_code: Optional[int] = None
 
     def fetch_author_videos(
         self,
@@ -254,8 +257,11 @@ class AuthorVideoFetcher:
         """
         try:
             img_key, sub_key = self.wbi_cache.get()
-        except Exception:
-            # 取 key 失败（网络/未登录）—— 返回 None 让 fallback 处理
+        except Exception as e:
+            # 取 key 失败（如 /x/web-interface/nav 返回 HTTP 412 风控）—— 记录状态码后返回 None
+            status = getattr(getattr(e, "response", None), "status_code", None)
+            if isinstance(status, int):
+                self.last_error_code = status
             return None
         # 构造业务参数（不带 w_rid/wts，由 enc_wbi 加）
         raw_params = {
@@ -273,15 +279,26 @@ class AuthorVideoFetcher:
                 params=signed,
                 timeout=self.timeout,
             )
-            data = r.json()
         except Exception:
             return None
+        try:
+            data = r.json()
+        except Exception:
+            # 非 JSON 响应（典型：HTTP 412 风控 HTML 页）→ 记录 HTTP 状态码
+            status = getattr(r, "status_code", None)
+            if isinstance(status, int):
+                self.last_error_code = status
+            return None
+        code = data.get("code")
         # 风控：-403 (v_voucher) → 让缓存 key 失效，下次重试
-        if data.get("code") == -403:
+        if code == -403:
             self.wbi_cache.invalidate()
+            self.last_error_code = -403
             return None
-        if data.get("code") != 0:
+        if code != 0:
+            self.last_error_code = code if isinstance(code, int) else None
             return None
+        self.last_error_code = None
         vlist = (data.get("data") or {}).get("list") or {}
         return vlist.get("vlist") or []
 
