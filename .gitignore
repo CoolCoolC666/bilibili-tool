@@ -19,6 +19,7 @@ ENV/
 # 数据 / 缓存 / 输出（按需调整）
 data/cache.json
 data/*.json
+data/backup_*/
 output/*
 !output/.gitkeep
 !data/.gitkeep
