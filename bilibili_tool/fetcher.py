@@ -84,6 +84,32 @@ class BilibiliVideoFetcher:
             last = self.fetch(target)
         return last
 
+    def fetch_season_episodes(self, target) -> tuple:
+        """查视频所属合集（ugc_season）：返回 (合集标题, [bvid, ...])；不属于合集 → ("", [])。"""
+        info = self._build_skeleton(target)
+        params = self._build_params(info)
+        if not params:
+            return "", []
+        try:
+            response = self.sess.get(VIEW_URL, params=params, timeout=self.timeout)
+            data = response.json()
+        except (requests.RequestException, ValueError):
+            return "", []
+        if data.get("code") != 0 or not data.get("data"):
+            return "", []
+        season = data["data"].get("ugc_season")
+        if not isinstance(season, dict):
+            return "", []
+        bvids = []
+        seen = set()
+        for sec in (season.get("sections") or []):
+            for ep in (sec.get("episodes") or []):
+                bv = ep.get("bvid")
+                if bv and bv not in seen:
+                    seen.add(bv)
+                    bvids.append(bv)
+        return (season.get("title") or "", bvids)
+
     # ---- 批量 ----
     def batch_fetch(
         self,

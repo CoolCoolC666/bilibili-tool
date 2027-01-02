@@ -75,6 +75,24 @@ textarea:focus {
   background: #fff;
 }
 
+.scope-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 12px;
+  font-size: 0.9rem;
+}
+.scope-row label { color: var(--text); font-weight: 600; }
+.scope-row select {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.9rem;
+  background: #fff;
+}
+.scope-row .hint-inline { color: var(--muted); font-size: 0.82rem; }
+
 .options {
   margin-top: 12px;
   border: 1px solid var(--border);

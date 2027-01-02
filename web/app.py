@@ -318,9 +318,35 @@ def _run_job(job: Job) -> None:
         bangumi_items = [p for p in parsed if p.kind in ("bangumi_ss", "bangumi_ep")]
         up_items = [p for p in parsed if p.kind == "up"]
 
+        seen_bv = {p.value for p in video_items if p.kind == "bv"}
+        direct_video_items = list(video_items)
+
+        # v3.1.7+：视频链接属于合集（ugc_season）时，按选项展开整个合集
+        if job.options.get("video_scope") == "season" and direct_video_items:
+            season_fetcher = BilibiliVideoFetcher(
+                max_retries=int(job.options.get("retry", 1)),
+                timeout=float(job.options.get("timeout", 10.0)),
+            )
+            for p in direct_video_items:
+                try:
+                    season_title, ep_bvids = season_fetcher.fetch_season_episodes(p)
+                except Exception as e:
+                    job.push_log(f"  ⚠ {p.value} 合集查询失败：{e}")
+                    continue
+                if not ep_bvids:
+                    continue
+                added = 0
+                for bv in ep_bvids:
+                    if bv not in seen_bv:
+                        seen_bv.add(bv)
+                        video_items.append(ParsedItem("bv", bv, bv))
+                        added += 1
+                job.push_log(
+                    f"📚 {p.value} 属于合集《{season_title}》（{len(ep_bvids)} 集），新增 {added} 条待抓视频"
+                )
+
         # v3.1.4+：/list/{mid}/ 播单链接 / space 链接 → 展开成该 UP 的全部视频，再走视频抓取规则
         if up_items:
-            seen_bv = {p.value for p in video_items if p.kind == "bv"}
             try:
                 chain, chain_err = _build_chain("auto")
             except Exception as e:
@@ -1119,6 +1145,7 @@ def create_job():
         "exclude_invalid": bool(data.get("exclude_invalid", False)),
         "fetch_articles": bool(data.get("fetch_articles", True)),
         "fetch_bangumi": bool(data.get("fetch_bangumi", True)),
+        "video_scope": data.get("video_scope") if data.get("video_scope") in ("single", "season") else "single",
     }
     job_id = uuid.uuid4().hex[:12]
     job = Job(job_id, targets, options)

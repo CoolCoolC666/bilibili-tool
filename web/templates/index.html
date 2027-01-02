@@ -28,6 +28,15 @@ https://www.bilibili.com/bangumi/play/ss67890
 https://www.bilibili.com/list/660618791/   (UP 主「全部视频」播单链接，展开成该 UP 全部视频)
 https://b23.tv/xxxxxx   (短链自动展开 + 自动分类)"></textarea>
 
+      <div class="scope-row">
+        <label for="video_scope">视频链接抓取范围</label>
+        <select id="video_scope">
+          <option value="single" selected>仅单视频（按链接）</option>
+          <option value="season">整个合集（展开合集全部视频）</option>
+        </select>
+        <span class="hint-inline">链接属于 B 站合集时：只抓这一条，还是把合集里所有视频一起抓</span>
+      </div>
+
       <details class="options">
         <summary>高级选项</summary>
         <div class="grid">

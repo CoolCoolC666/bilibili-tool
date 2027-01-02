@@ -138,6 +138,7 @@ async function startJob() {
     exclude_invalid: el("exclude_invalid").checked,
     fetch_articles: el("fetch_articles").checked,
     fetch_bangumi: el("fetch_bangumi").checked,
+    video_scope: el("video_scope").value,
   };
 
   el("start").disabled = true;
