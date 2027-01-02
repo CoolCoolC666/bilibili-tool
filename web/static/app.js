@@ -217,5 +217,41 @@ document.getElementById("clear_log").addEventListener("click", () => {
   el("log").textContent = "";
 });
 
+el("open_batches").addEventListener("click", async () => {
+  try {
+    const r = await fetch("/api/open-output-folder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ select: "batches" }),
+    });
+    const d = await r.json();
+    if (!r.ok) alert("打开失败：" + (d.error || r.statusText));
+  } catch (e) {
+    alert("打开失败：" + e.message);
+  }
+});
+
+el("clear_batches").addEventListener("click", async () => {
+  if (!confirm("确认清理批次文件夹？\n\n会删除 output/batches/ 下所有批次 CSV（不影响最终导出结果）。")) return;
+  try {
+    const r = await fetch("/api/author/files/delete-batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paths: ["batches/*.csv"] }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      alert("清理失败：" + (d.error || r.statusText));
+      return;
+    }
+    const deleted = (d.deleted || []).length;
+    const realFailed = (d.failed || []).filter((x) => !/目录不存在|未匹配/.test(x.error || ""));
+    el("batch_msg").textContent = deleted ? `已清理 ${deleted} 个批次文件` : "没有可清理的批次文件";
+    if (realFailed.length) alert("部分清理失败：" + JSON.stringify(realFailed));
+  } catch (e) {
+    alert("清理失败：" + e.message);
+  }
+});
+
 refreshCacheInfo();
 setInterval(refreshCacheInfo, 5000);

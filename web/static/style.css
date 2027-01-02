@@ -93,6 +93,8 @@ textarea:focus {
 }
 .scope-row .hint-inline { color: var(--muted); font-size: 0.82rem; }
 
+.batch-row { margin-top: 8px; flex-wrap: wrap; }
+
 .options {
   margin-top: 12px;
   border: 1px solid var(--border);

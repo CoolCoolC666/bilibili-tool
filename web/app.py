@@ -34,6 +34,9 @@ from bilibili_tool import (
     export_all,
     export_all_multi,
     parse_text,
+    save_articles_csv,
+    save_bangumis_csv,
+    save_csv,
 )
 from bilibili_tool.cache import (
     _article_fingerprint,
@@ -52,6 +55,7 @@ DEFAULT_CACHE_ARTICLE = os.path.join(ROOT, "data", "cache_article.json")
 DEFAULT_CACHE_BANGUMI = os.path.join(ROOT, "data", "cache_bangumi.json")
 DEFAULT_OUT = os.path.join(ROOT, "output")
 DEFAULT_XLSX = os.path.join(ROOT, "output", "xlsx")  # v3.0.1+：XLSX 单独目录
+BATCH_DIR = os.path.join(DEFAULT_OUT, "batches")  # 长任务批次文件：每 50 帖一个 CSV
 
 app = Flask(
     __name__,
@@ -234,6 +238,24 @@ def _do_fetch_pass(
         return results
     job.push_log(f"  {progress_label} 共 {len(items)} 个")
     pending_save = 0
+    batch_infos: List[Any] = []
+    batch_seq = 0
+    batch_saver = {"video": save_csv, "article": save_articles_csv, "bangumi": save_bangumis_csv}[kind]
+
+    def flush_batch() -> None:
+        nonlocal batch_infos, batch_seq
+        if not batch_infos:
+            return
+        batch_seq += 1
+        name = f"{job.id[:8]}_{kind}_{batch_seq:04d}.csv"
+        try:
+            os.makedirs(BATCH_DIR, exist_ok=True)
+            batch_saver(batch_infos, os.path.join(BATCH_DIR, name))
+            job.push_log(f"  📦 批次 {batch_seq} 已保存（{len(batch_infos)} 条）: batches/{name}")
+        except OSError as e:
+            job.push_log(f"⚠ 批次保存失败: {e}")
+        batch_infos = []
+
     for i, p in enumerate(items, 1):
         sk = skeleton_fn(p)
         if cache is not None:
@@ -271,8 +293,12 @@ def _do_fetch_pass(
                 except OSError as e:
                     job.push_log(f"⚠ 缓存保存失败: {e}")
                 pending_save = 0
+        batch_infos.append(info)
+        if len(batch_infos) >= CACHE_SAVE_EVERY:
+            flush_batch()
         if i < len(items) and delay > 0:
             time.sleep(delay)
+    flush_batch()
     return results
 
 
@@ -916,6 +942,20 @@ def open_output_folder():
 
     data = request.get_json(force=True, silent=True) or {}
     select = (data.get("select") or "").strip()
+
+    if select in ("batches", "batches/"):
+        try:
+            os.makedirs(BATCH_DIR, exist_ok=True)
+            system = platform.system()
+            if system == "Windows":
+                os.startfile(BATCH_DIR)  # type: ignore[attr-defined]
+            elif system == "Darwin":
+                subprocess.Popen(["open", BATCH_DIR])
+            else:
+                subprocess.Popen(["xdg-open", BATCH_DIR])
+            return jsonify({"ok": True, "opened": BATCH_DIR, "highlight": None, "platform": system})
+        except Exception as e:
+            return jsonify({"error": f"打开失败：{e}"}), 500
 
     if select:
         safe = (select.replace("\\", "/").lstrip("/")).replace("..", "")

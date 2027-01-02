@@ -76,6 +76,13 @@ https://b23.tv/xxxxxx   (短链自动展开 + 自动分类)"></textarea>
         <button id="clear_log">清空日志</button>
         <span class="cache-info" id="cache_info">缓存：—</span>
       </div>
+
+      <div class="actions batch-row">
+        <span class="cache-info">批次缓存：output/batches/（每 50 帖存一批 CSV）</span>
+        <button id="open_batches" class="ghost" type="button">📂 打开批次文件夹</button>
+        <button id="clear_batches" class="ghost danger" type="button">🗑 清理批次文件</button>
+        <span id="batch_msg" class="cache-info"></span>
+      </div>
     </section>
 
     <section class="card" id="progress_card" hidden>
