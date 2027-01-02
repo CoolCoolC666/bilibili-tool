@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "name": "bilibili-fetcher",
+  "displayName": "B站信息抓取工具",
+  "version": "1.0.0",
+  "description": "抓取 B 站视频/专栏/番剧信息，本地缓存并导出 xlsx/csv/json/txt；后端为本机 Python（Flask）。",
+  "author": "CoolCoolC666",
+  "icon": "icon.png",
+  "category": "Other",
+  "exampleQueries": [
+    "打开 B站信息抓取工具",
+    "用 B站信息抓取工具抓一批视频链接并导出表格"
+  ],
+  "apps": [],
+  "mcpServers": [],
+  "skills": []
+}

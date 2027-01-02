@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>B 站视频信息抓取工具</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header>
+    <h1>🎬 B 站信息抓取工具</h1>
+    <p class="subtitle">支持视频 / 专栏 / 番剧 + 短链 · 自动缓存 · 断点续传</p>
+    <nav class="topnav">
+      <a href="/">视频/专栏/番剧</a>
+      <a href="/author">按 UP 主抓取</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>① 输入待抓取的 ID / 链接</h2>
+      <textarea id="targets" rows="6" placeholder="一行一个，也可以空格 / 逗号 / 换行混合：
+BV1FpLU62EZW
+av170001
+https://www.bilibili.com/video/BV14QLU6dEuf
+https://www.bilibili.com/read/cv12345
+https://www.bilibili.com/bangumi/play/ss67890
+https://www.bilibili.com/list/660618791/   (UP 主「全部视频」播单链接，展开成该 UP 全部视频)
+https://b23.tv/xxxxxx   (短链自动展开 + 自动分类)"></textarea>
+
+      <div class="scope-row">
+        <label for="video_scope">视频链接抓取范围</label>
+        <select id="video_scope">
+          <option value="single" selected>仅单视频（按链接）</option>
+          <option value="season">整个合集（展开合集全部视频）</option>
+        </select>
+        <span class="hint-inline">链接属于 B 站合集时：只抓这一条，还是把合集里所有视频一起抓</span>
+      </div>
+
+      <details class="options">
+        <summary>高级选项</summary>
+        <div class="grid">
+          <label>请求间隔 (秒) <input id="delay" type="number" step="0.1" value="0.5" /></label>
+          <label>重试次数 <input id="retry" type="number" min="0" max="5" value="1" /></label>
+          <label>超时 (秒) <input id="timeout" type="number" step="0.5" value="10" /></label>
+          <label>缓存新鲜度
+            <select id="max_age">
+              <option value="1h" selected>实时（1 小时内）</option>
+              <option value="24h">当天（24 小时内）</option>
+              <option value="7d">本周（7 天内）</option>
+              <option value="never">永远信任缓存（不推荐）</option>
+            </select>
+          </label>
+          <label class="inline"><input id="no_cache" type="checkbox" /> 完全不用缓存</label>
+          <label class="inline" title="默认勾选。导出时按 (BV, AV) 去重，同一视频只出现一行">
+            <input id="dedupe" type="checkbox" checked /> 导出时去重（同一视频只留一行）
+          </label>
+          <label class="inline" title="默认关闭。开启后只导出成功抓取的视频，自动剔除「稿件不存在」等失效条目，适合论文/数据分析">
+            <input id="exclude_invalid" type="checkbox" /> 导出时排除无效视频（不统计）
+          </label>
+          <label class="inline" title="默认关闭，避免把年份/统计数字误识别为 AV 号">
+            <input id="allow_bare_numbers" type="checkbox" /> 允许识别 6-16 位裸数字为 AV 号
+          </label>
+          <label class="inline" title="默认勾选。识别到专栏 URL 时自动抓取（/read/cv 或 /opus/）">
+            <input id="fetch_articles" type="checkbox" checked /> 抓取专栏
+          </label>
+          <label class="inline" title="默认勾选。识别到番剧 URL 时自动抓取（/bangumi/play/ss 或 /ep）">
+            <input id="fetch_bangumi" type="checkbox" checked /> 抓取番剧
+          </label>
+        </div>
+        <p class="hint">静态字段（标题/UP主/发布时间/时长）永远缓存；失败/失效状态也永远缓存；只有播放/点赞/收藏/评论/弹幕这些动态数字受新鲜度控制。</p>
+      </details>
+
+      <div class="actions">
+        <button id="start" class="primary">开始抓取</button>
+        <button id="clear_log">清空日志</button>
+        <span class="cache-info" id="cache_info">缓存：—</span>
+      </div>
+
+      <div class="actions batch-row">
+        <span class="cache-info">批次缓存：output/batches/（每 50 帖存一批 CSV）</span>
+        <button id="open_batches" class="ghost" type="button">📂 打开批次文件夹</button>
+        <button id="clear_batches" class="ghost danger" type="button">🗑 清理批次文件</button>
+        <span id="batch_msg" class="cache-info"></span>
+      </div>
+    </section>
+
+    <section class="card" id="progress_card" hidden>
+      <h2>② 进度</h2>
+      <div class="progress-row">
+        <div class="bar"><div class="bar-fill" id="bar_fill"></div></div>
+        <div class="counter" id="counter">0 / 0</div>
+      </div>
+      <div class="stats">
+        <span>成功 <b id="ok_count">0</b></span>
+        <span>失败 <b id="failed_count">0</b></span>
+        <span>缓存命中 <b id="from_cache">0</b></span>
+        <span class="status-tag" id="status_tag">pending</span>
+      </div>
+      <pre id="log" class="log"></pre>
+    </section>
+
+    <section class="card" id="result_card" hidden>
+      <h2>③ 结果</h2>
+      <div class="downloads" id="downloads"></div>
+      <div class="table-wrap">
+        <table id="result_table">
+          <thead>
+            <tr>
+              <th>状态</th>
+              <th>BV / AV</th>
+              <th>标题</th>
+              <th>UP主</th>
+              <th>播放</th>
+              <th>👍</th>
+              <th>💬</th>
+              <th>发布时间</th>
+              <th>链接</th>
+            </tr>
+          </thead>
+          <tbody id="result_body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>本地工具 · 纯前端 + Flask 后端 · 数据只存于本地缓存 <code>data/cache.json</code></p>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

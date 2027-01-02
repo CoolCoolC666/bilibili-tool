@@ -678,6 +678,7 @@ bilibili_tool_v2/
 
 - `web/app.py` 新增 `BILIBILI_DATA_DIR` 环境变量：设置后 `data/`（缓存）与 `output/`（导出、批次）都落在该目录；不设时保持原行为（项目根）
 - 用于 Mini App 等宿主把运行数据放入自己的持久化目录；测试：`tests/test_data_dir_env.py`
+- 新增 Mini App（轻应用）包 `miniapps/bilibili-fetcher/`：Node 入口 `miniapp/node/server.mjs` 探测本机 Python 并拉起 `miniapp/node/backend/`（`run_web.py` + `web/` + `bilibili_tool/` 的复制副本）在随机内部端口，宿主分配端口上反代（含 SSE）；运行数据写到宿主 `dataDir`。本机需 Python 3 且装有 flask / requests / openpyxl（可用 `BILIBILI_PYTHON` 指定解释器）。**改了后端代码要重新复制 `miniapp/node/backend/` 再 `miniapp publish`**
 
 ### v3.1.9-alpha（2027-01-02）—— **联合投稿全部作者（staff）**
 
