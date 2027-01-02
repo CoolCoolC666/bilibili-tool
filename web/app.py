@@ -29,6 +29,7 @@ from bilibili_tool import (
     BilibiliVideoFetcher,
     Cache,
     ParsedItem,
+    SelfListProvider,
     expand_short_urls,
     export_all,
     export_all_multi,
@@ -324,24 +325,29 @@ def _run_job(job: Job) -> None:
                 chain, chain_err = _build_chain("auto")
             except Exception as e:
                 chain, chain_err = None, str(e)
-            if chain_err:
-                job.push_log(f"⚠ 播单展开初始化失败：{chain_err}")
-            else:
-                for up in up_items:
-                    try:
-                        job.push_log(f"📃 UP 主/播单链接：拉取 UID {up.value} 的全部视频列表...")
-                        archives = chain.fetch_author_archives(uid=int(up.value), unlimited=True)
-                    except Exception as e:
-                        job.push_log(f"  ⚠ UID {up.value} 列表拉取失败：{e}")
+            for up in up_items:
+                job.push_log(f"📃 UP 主/播单链接：拉取 UID {up.value} 的全部视频列表...")
+                try:
+                    # v3.1.5+：优先官方播单接口（免 cookie、不耗 uapis 额度），失败再回退降级链
+                    archives = SelfListProvider().fetch_author_archives(uid=int(up.value))
+                except Exception as e:
+                    if not chain:
+                        job.push_log(f"  ⚠ UID {up.value} 列表拉取失败：{e}（降级链不可用：{chain_err}）")
                         continue
-                    added = 0
-                    for a in archives:
-                        bv = a.get("bvid")
-                        if bv and bv not in seen_bv:
-                            seen_bv.add(bv)
-                            video_items.append(ParsedItem("bv", bv, bv))
-                            added += 1
-                    job.push_log(f"  → UID {up.value}：{len(archives)} 条视频，新增 {added} 条待抓详情")
+                    job.push_log(f"  ⚠ 官方播单接口失败（{e}），回退降级链")
+                    try:
+                        archives = chain.fetch_author_archives(uid=int(up.value), unlimited=True)
+                    except Exception as e2:
+                        job.push_log(f"  ⚠ UID {up.value} 列表拉取失败：{e2}")
+                        continue
+                added = 0
+                for a in archives:
+                    bv = a.get("bvid")
+                    if bv and bv not in seen_bv:
+                        seen_bv.add(bv)
+                        video_items.append(ParsedItem("bv", bv, bv))
+                        added += 1
+                job.push_log(f"  → UID {up.value}：{len(archives)} 条视频，新增 {added} 条待抓详情")
 
         # 应用 fetch 开关
         if not job.options.get("fetch_articles", True):
@@ -1240,6 +1246,25 @@ AVAILABLE_PROVIDERS = [
         "recommended_interval_ms": 300,  # v3.0.9+：默认翻页间隔（self-wbi 旧默认 0.3s）
     },
     {
+        "id": "self-list",
+        "name": "官方播单列表（免 cookie）",
+        "description": (
+            "调用 B 站官方 /x/v2/medialist/resource/list（对应 /list/<mid>/ 播单页），"
+            "免登录、免 cookie、不耗 uapis 额度"
+        ),
+        "requires_key": False,
+        "is_visitor_ok": True,
+        "credit_cost": "免费",
+        "rate_limit": "受 B 站风控（HTTP 412 / -799）",
+        "cache": "无服务端缓存（实时数据）",
+        "data_limit": (
+            "只含 UP 主「全部视频」播单内条目（隐藏/受限视频不在内）；"
+            "实测 5271600=30 条、新华社≈9139 条，total_count 偶尔抖动"
+        ),
+        "risk": "官方无契约接口，可能变动；列表既有条目可能与空间投稿数略有出入。",
+        "recommended_interval_ms": 250,
+    },
+    {
         "id": "uapis.cn",
         "name": "uapis.cn 访客 / 登录",
         "description": "国产第三方聚合 API（uapis.cn / UApiPro）",
@@ -1302,12 +1327,15 @@ def _build_provider(
     from bilibili_tool import (
         UapisCnProvider,
         SelfWbiProvider,
+        SelfListProvider,
         SelfLegacyProvider,
         UapiAuthError,
     )
     try:
         if provider_id == "self-wbi":
             return SelfWbiProvider(interval_ms=interval_ms), None
+        if provider_id == "self-list":
+            return SelfListProvider(interval_ms=interval_ms), None
         if provider_id == "self-legacy":
             return SelfLegacyProvider(interval_ms=interval_ms), None
         if provider_id == "uapis.cn":
@@ -1331,6 +1359,7 @@ def _build_chain(
     """根据 provider_id 构造降级链。
 
     - "self-wbi" → [self-wbi, uapis.cn(访客或登录), self-legacy]
+    - "self-list" → [self-list, uapis.cn(访客或登录), self-legacy]
     - "uapis.cn" → [uapis.cn(访客或登录), self-wbi, self-legacy]
     - "self-legacy" → [self-legacy, self-wbi, uapis.cn(访客或登录)]
     - "auto" → [self-wbi, uapis.cn(访客), self-legacy]（默认，智能降级）
@@ -1344,6 +1373,7 @@ def _build_chain(
         AuthorArchiveChain,
         UapisCnProvider,
         SelfWbiProvider,
+        SelfListProvider,
         SelfLegacyProvider,
         UapiAuthError,
     )
@@ -1351,6 +1381,8 @@ def _build_chain(
         # 构造主 provider
         if provider_id == "self-wbi":
             primary = SelfWbiProvider(interval_ms=interval_ms)
+        elif provider_id == "self-list":
+            primary = SelfListProvider(interval_ms=interval_ms)
         elif provider_id == "self-legacy":
             primary = SelfLegacyProvider(interval_ms=interval_ms)
         elif provider_id == "uapis.cn":

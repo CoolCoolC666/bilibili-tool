@@ -10,6 +10,7 @@
 包含：
   - ArchiveProvider: 抽象基类
   - SelfWbiProvider: 自主 WBI 签名（默认主路径，免费，受 B 站风控）
+  - SelfListProvider: 官方播单列表接口（/x/v2/medialist/resource/list，免 cookie）
   - SelfLegacyProvider: 旧端点（无 WBI，最末位降级）
   - UapisCnProvider: uapis.cn 5 端点（国产第三方兜底）
   - AuthorArchiveChain: 降级链
@@ -23,6 +24,7 @@ from .base import (
     UapiTimeoutError,
 )
 from .self_wbi import SelfWbiProvider
+from .self_list import SelfListProvider
 from .self_legacy import SelfLegacyProvider
 from .uapis_cn import UapisCnProvider
 from .chain import AuthorArchiveChain
@@ -38,6 +40,7 @@ __all__ = [
     "UapiTimeoutError",
     # Provider 实现
     "SelfWbiProvider",
+    "SelfListProvider",
     "SelfLegacyProvider",
     "UapisCnProvider",
     # 降级链

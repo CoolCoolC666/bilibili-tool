@@ -60,28 +60,50 @@ class TestListUrlAsUp(unittest.TestCase):
         self.assertTrue(kwargs.get("unlimited"))
 
     def test_main_job_expands_list_url_into_video_fetch(self):
-        """v3.1.4+：主页面 /list/ 链接 → 展开成该 UP 的全部视频 → 走视频抓取规则。"""
+        """v3.1.4/5+：主页面 /list/ 链接 → 官方播单接口展开成全部视频 → 走视频抓取规则。"""
         archives = [
-            {"bvid": "BV1aaaaaaaaa", "aid": 1, "title": "a", "pubdate": 1, "_source": "uapis.cn"},
-            {"bvid": "BV1bbbbbbbbb", "aid": 2, "title": "b", "pubdate": 2, "_source": "uapis.cn"},
+            {"bvid": "BV1aaaaaaaaa", "aid": 1, "title": "a", "pubdate": 1, "_source": "self-list"},
+            {"bvid": "BV1bbbbbbbbb", "aid": 2, "title": "b", "pubdate": 2, "_source": "self-list"},
         ]
-        with patch("web.app._build_chain") as mock_build, \
+        with patch("web.app.SelfListProvider") as mock_list, \
+             patch("web.app._build_chain") as mock_build, \
              patch("web.app._do_fetch_pass") as mock_pass, \
              patch("web.app.export_all", return_value={"xlsx": "/tmp/x.xlsx"}):
+            mock_list.return_value.fetch_author_archives.return_value = archives
+            mock_build.return_value = (MagicMock(), None)
+            mock_pass.return_value = []
+            job = self.webapp.Job("t1", LIST_URL, {"allow_bare_numbers": False, "no_cache": True})
+            self.webapp._run_job(job)
+        self.assertEqual(job.status, "done")
+        _, kwargs = mock_list.return_value.fetch_author_archives.call_args
+        self.assertEqual(kwargs.get("uid"), 5271600)
+        items = mock_pass.call_args[0][1]
+        self.assertEqual([(p.kind, p.value) for p in items],
+                         [("bv", "BV1aaaaaaaaa"), ("bv", "BV1bbbbbbbbb")])
+        self.assertEqual(job.total, 2)
+
+    def test_main_job_falls_back_to_chain_when_self_list_fails(self):
+        """官方播单接口报错 → 回退降级链（unlimited=True）。"""
+        archives = [
+            {"bvid": "BV1ccccccccc", "aid": 3, "title": "c", "pubdate": 3, "_source": "uapis.cn"},
+        ]
+        with patch("web.app.SelfListProvider") as mock_list, \
+             patch("web.app._build_chain") as mock_build, \
+             patch("web.app._do_fetch_pass") as mock_pass, \
+             patch("web.app.export_all", return_value={"xlsx": "/tmp/x.xlsx"}):
+            mock_list.return_value.fetch_author_archives.side_effect = RuntimeError("boom")
             chain = MagicMock()
             chain.fetch_author_archives.return_value = archives
             mock_build.return_value = (chain, None)
             mock_pass.return_value = []
-            job = self.webapp.Job("t1", LIST_URL, {"allow_bare_numbers": False, "no_cache": True})
+            job = self.webapp.Job("t2", LIST_URL, {"allow_bare_numbers": False, "no_cache": True})
             self.webapp._run_job(job)
         self.assertEqual(job.status, "done")
         _, kwargs = chain.fetch_author_archives.call_args
         self.assertEqual(kwargs.get("uid"), 5271600)
         self.assertTrue(kwargs.get("unlimited"))
         items = mock_pass.call_args[0][1]
-        self.assertEqual([(p.kind, p.value) for p in items],
-                         [("bv", "BV1aaaaaaaaa"), ("bv", "BV1bbbbbbbbb")])
-        self.assertEqual(job.total, 2)
+        self.assertEqual([(p.kind, p.value) for p in items], [("bv", "BV1ccccccccc")])
 
 
 if __name__ == "__main__":
