@@ -32,6 +32,18 @@ def explain_code(code: Optional[int]) -> str:
     return CODE_MESSAGES.get(code, f"未知错误码 {code}")
 
 
+def format_authors(authors) -> str:
+    """把 [{"mid","name","role"}, ...] 拼成 "甲(UP主); 乙(出品)"。"""
+    parts = []
+    for a in authors or []:
+        name = (a.get("name") or "").strip()
+        if not name:
+            continue
+        role = (a.get("role") or "").strip()
+        parts.append(f"{name}({role})" if role else name)
+    return "; ".join(parts)
+
+
 @dataclass
 class VideoInfo:
     """单条视频的统一数据结构。"""
@@ -48,6 +60,8 @@ class VideoInfo:
     title: str = ""
     up_mid: Optional[int] = None
     up_name: str = ""
+    # 联合投稿的全部作者（含主作者，role 如 UP主/出品/策划）；单作者投稿 = [up 自己]
+    authors: list = field(default_factory=list)
     tname: str = ""  # 分区
 
     # 统计

@@ -133,6 +133,7 @@ class Job:
             "bvid": v.bvid,
             "title": v.title,
             "up_name": v.up_name,
+            "authors": v.authors,
             "tname": v.tname,
             "view": v.view,
             "like": v.like,

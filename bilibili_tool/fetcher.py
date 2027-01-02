@@ -167,6 +167,22 @@ class BilibiliVideoFetcher:
         owner = vd.get("owner") or {}
         info.up_mid = owner.get("mid")
         info.up_name = owner.get("name", "") or ""
+        # 联合投稿时 view 返回 staff（含主作者 + 全部合作作者及分工）；单作者投稿没有 staff
+        staff = vd.get("staff") or []
+        if staff:
+            info.authors = [
+                {
+                    "mid": s.get("mid"),
+                    "name": s.get("name", "") or "",
+                    "role": s.get("title", "") or "",
+                }
+                for s in staff
+                if s
+            ]
+        elif info.up_name:
+            info.authors = [{"mid": info.up_mid, "name": info.up_name, "role": "UP主"}]
+        else:
+            info.authors = []
         info.tname = vd.get("tname", "") or ""
 
         stat = vd.get("stat") or {}

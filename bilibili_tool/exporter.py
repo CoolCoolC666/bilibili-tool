@@ -15,7 +15,7 @@ import re
 from datetime import datetime
 from typing import Any, Iterable, List, Tuple
 
-from .models import ArticleInfo, BangumiInfo, VideoInfo
+from .models import ArticleInfo, BangumiInfo, VideoInfo, format_authors
 
 
 # ---- 视频 ----
@@ -31,6 +31,7 @@ XLSX_COLUMNS = [
     ("bvid", "BV号"),
     ("title", "标题"),
     ("up_name", "UP主"),
+    ("authors", "全部作者"),
     ("tname", "分区"),
     ("view", "播放量"),
     ("like", "点赞"),
@@ -109,7 +110,11 @@ XLSX_COLUMNS_BANGUMI = [
 def _row_for_xlsx(v: Any, columns: list) -> dict:
     """根据 columns 列表，从 record 取出对应字段。"""
     d = v.to_dict() if hasattr(v, "to_dict") else dict(v.__dict__)
-    return {label: d.get(key, "") for key, label in columns}
+    row = {label: d.get(key, "") for key, label in columns}
+    if "全部作者" in row:
+        # 旧缓存没有 authors 时代退回主 UP，避免空白
+        row["全部作者"] = format_authors(row["全部作者"]) or d.get("up_name", "") or ""
+    return row
 
 
 # xlsx 底层是 XML 1.0，不允许 \x00-\x08 / \x0b / \x0c / \x0e-\x1f 控制字符
@@ -284,6 +289,8 @@ def save_txt(videos: Iterable[VideoInfo], path: str) -> str:
         title_disp = v.title or "(无标题)"
         lines.append(f"▶ [{idx:03d}] {marker} {title_disp}")
         lines.append(f"  👤 UP主: {v.up_name or '-'}")
+        if len(v.authors) > 1:
+            lines.append(f"  👥 全部作者: {format_authors(v.authors)}")
         if v.tname:
             lines.append(f"  🏷️  分区: {v.tname}")
         if v.view is not None:
@@ -309,13 +316,12 @@ def _set_column_widths(ws, items: list, columns: list) -> None:
     for col_idx, (key, label) in enumerate(columns, 1):
         max_len = len(str(label))
         for v in items:
-            d = v.to_dict() if hasattr(v, "to_dict") else dict(v.__dict__)
-            val = d.get(key, "")
+            val = _row_for_xlsx(v, columns).get(label, "")
             s = "" if val is None else str(val)
             if len(s) > max_len:
                 max_len = len(s)
         # 长文本列做宽一些
-        if key in ("title", "desc", "summary", "evaluate", "url"):
+        if key in ("title", "desc", "summary", "evaluate", "url", "authors"):
             max_len = min(max_len, 50)
         ws.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 2, 50)
 

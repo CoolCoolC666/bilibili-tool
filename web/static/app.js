@@ -75,7 +75,14 @@ function renderResults(results) {
     let meta = "";
     if (kind === "article") meta = escapeHtml(r.author_name || "");
     else if (kind === "bangumi") meta = escapeHtml((r.type_name || "") + (r.rating_score ? ` · ⭐${r.rating_score}` : ""));
-    else meta = escapeHtml(r.up_name || "");
+    else {
+      meta = escapeHtml(r.up_name || "");
+      const authors = Array.isArray(r.authors) ? r.authors : [];
+      if (authors.length > 1) {
+        const names = authors.map(a => a.role ? `${a.name}(${a.role})` : a.name).join("; ");
+        meta += `<br/><span class="desc-cell">👥 ${escapeHtml(names)}</span>`;
+      }
+    }
     // 描述：专栏用 summary，番剧用 desc，视频用 desc
     let desc = r.desc || r.summary || "";
     tr.innerHTML = `
