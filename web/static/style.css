@@ -94,6 +94,7 @@ textarea:focus {
 .scope-row .hint-inline { color: var(--muted); font-size: 0.82rem; }
 
 .batch-row { margin-top: 8px; flex-wrap: wrap; }
+.batch-row #batch_msg:empty { display: none; }
 
 .options {
   margin-top: 12px;
