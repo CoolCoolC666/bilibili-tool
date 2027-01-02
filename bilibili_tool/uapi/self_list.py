@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import time
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -49,6 +50,9 @@ class SelfListProvider(ArchiveProvider):
     PAGE_SIZE = 50
     # shortcut: 300 页 ≈ 15000 条上限（新华社约 9139 条），超过时截断
     MAX_PAGES = 300
+    # B 站偶发软限流：HTTP 200 / code=0 但 media_list 为空（有时 total_count=0），并非真正到末尾。
+    # 实测 9000+ 条的大 UP 连续翻页约 50~70 次就会遇到；退避后重试即可继续。
+    EMPTY_RETRY_DELAYS = (1.0, 2.0, 4.0, 6.0)
 
     def __init__(
         self,
@@ -99,7 +103,7 @@ class SelfListProvider(ArchiveProvider):
         oid = 0
         last_reported_total = 0
         for _ in range(self.MAX_PAGES):
-            data = self._request(uid, oid)
+            data = self._request_until_items(uid, oid)
             items = data.get("media_list") or []
             total = data.get("total_count") or 0
             if total:
@@ -142,6 +146,22 @@ class SelfListProvider(ArchiveProvider):
         return collected
 
     # ---- 内部 ----
+
+    def _request_until_items(self, uid: int, oid: int) -> dict:
+        """拿一页；空 media_list 视为软限流退避重试（首请求 oid=0 的空结果直接返回）。
+
+        实测软限流响应有两种：data 缺 media_list 键（total_count 仍在），
+        或 media_list=[] 且 total_count=0 / has_more=False —— 与「真到末尾」不同，
+        真到末尾会返回重复条目页（new_count=0 在调用方判停）。
+        """
+        data: dict = {}
+        for attempt in range(len(self.EMPTY_RETRY_DELAYS) + 1):
+            data = self._request(uid, oid)
+            if data.get("media_list") or oid == 0:
+                return data
+            if attempt < len(self.EMPTY_RETRY_DELAYS):
+                time.sleep(self.EMPTY_RETRY_DELAYS[attempt])
+        return data
 
     def _request(self, uid: int, oid: int) -> dict:
         params = {

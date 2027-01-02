@@ -61,7 +61,7 @@ class TestSelfListProvider(unittest.TestCase):
     def test_single_page_normalize_and_request_params(self):
         with patch.object(self.p.sess, "get", side_effect=[
             _resp(_page([_item(11, 1758000200, title="newer"), _item(10, 1758000100, title="older")])),
-            _resp(_page([])),
+            _resp(_page([_item(10, 1758000100, title="older")], total=2)),  # 仅重复条目 → new_count=0 停
         ]) as m:
             res = self.p.fetch_author_archives(5271600)
 
@@ -105,14 +105,41 @@ class TestSelfListProvider(unittest.TestCase):
         oids = [c.kwargs["params"]["oid"] for c in m.call_args_list]
         self.assertEqual(oids, [0, 2, 1])
 
-    def test_has_more_unreliable_stops_on_empty_page(self):
+    def test_has_more_unreliable_stops_on_repeat_page(self):
         with patch.object(self.p.sess, "get", side_effect=[
             _resp(_page([_item(5, 500)], total=1, has_more=True)),
-            _resp(_page([], total=1, has_more=True)),
+            _resp(_page([_item(5, 500)], total=1, has_more=True)),
         ]) as m:
             res = self.p.fetch_author_archives(5271600)
         self.assertEqual(len(res), 1)
         self.assertEqual(m.call_count, 2)
+
+    def test_empty_page_is_soft_throttle_and_retried(self):
+        """实测：B 站偶发 HTTP 200 / code=0 / media_list 为空（total_count 还在或为 0），
+        退避后重试要能接着翻，不能当末尾停。"""
+        pages = [
+            _resp(_page([_item(5, 500), _item(4, 400)], total=3)),
+            _resp({"code": 0, "data": {"has_more": True, "total_count": 3, "next_start_key": ""}}),  # 缺 media_list
+            _resp(_page([], total=0, has_more=False)),  # 另一种形态：空列表 + total 0
+            _resp(_page([_item(4, 400), _item(3, 300)], total=3)),
+            _resp(_page([_item(3, 300)], total=3)),  # 仅重复 → 停
+        ]
+        with patch.object(self.p.sess, "get", side_effect=pages) as m, \
+             patch("bilibili_tool.uapi.self_list.time.sleep") as mock_sleep:
+            res = self.p.fetch_author_archives(5271600)
+        self.assertEqual([a["aid"] for a in res], [5, 4, 3])
+        self.assertEqual(m.call_count, 5)
+        self.assertEqual([c.args[0] for c in mock_sleep.call_args_list], [1.0, 2.0])
+
+    def test_gives_up_after_empty_retries(self):
+        empty = _resp(_page([], total=0, has_more=False))
+        with patch.object(self.p.sess, "get", side_effect=[
+            _resp(_page([_item(5, 500)], total=1)), empty, empty, empty, empty, empty,
+        ]) as m, patch("bilibili_tool.uapi.self_list.time.sleep") as mock_sleep:
+            res = self.p.fetch_author_archives(5271600)
+        self.assertEqual([a["aid"] for a in res], [5])
+        self.assertEqual(m.call_count, 6)
+        self.assertEqual([c.args[0] for c in mock_sleep.call_args_list], [1.0, 2.0, 4.0, 6.0])
 
     def test_days_filter(self):
         now = int(datetime.now(TZ_BJ).timestamp())
@@ -148,7 +175,7 @@ class TestSelfListProvider(unittest.TestCase):
         pages = [
             _page([_item(3, 300, title="alpha"), _item(2, 200, title="beta")], total=3),
             _page([_item(2, 200, title="beta"), _item(1, 100, title="ALPHA two")], total=3),
-            _page([]),
+            _page([_item(1, 100, title="ALPHA two")], total=3),
         ]
         with patch.object(self.p.sess, "get", side_effect=[_resp(x) for x in pages]):
             res = self.p.fetch_author_archives(5271600, keyword="alpha")
