@@ -438,5 +438,41 @@ class TestExportFormats(unittest.TestCase):
             self.assertIn("back", os.path.basename(p))
 
 
+class TestXlsxIllegalCharacters(unittest.TestCase):
+    """B 站标题/简介可能带 \x08 等控制字符：xlsx 必须清洗后再写，不能整轮导出失败。"""
+
+    def test_save_xlsx_strips_illegal_chars(self):
+        from openpyxl import load_workbook
+        v = make(bvid="BV1Uq4y1r7b5", title="【4\x08K】太过科幻", desc="abc\x00\x0bdef")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = save_xlsx([v], os.path.join(tmp, "a.xlsx"))
+            wb = load_workbook(p)
+            ws = wb.active
+            d = dict(zip([c.value for c in ws[1]], [c.value for c in ws[2]]))
+        self.assertEqual(d["标题"], "【4K】太过科幻")
+        self.assertEqual(d["简介"], "abcdef")
+
+    def test_save_xlsx_multi_strips_illegal_chars(self):
+        from openpyxl import load_workbook
+        v = make(bvid="BV1Uq4y1r7b5", title="【4\x08K】太过科幻")
+        a = ArticleInfo(raw_input="cv1", input_kind="cv", cv_id="cv1", title="t\x08x", status="ok")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = save_xlsx_multi([v], [a], [], os.path.join(tmp, "b.xlsx"))
+            wb = load_workbook(p)
+            ws = wb["视频数据"]
+            d = dict(zip([c.value for c in ws[1]], [c.value for c in ws[2]]))
+            ws2 = wb["专栏数据"]
+            d2 = dict(zip([c.value for c in ws2[1]], [c.value for c in ws2[2]]))
+        self.assertEqual(d["标题"], "【4K】太过科幻")
+        self.assertEqual(d2["标题"], "tx")
+
+    def test_export_all_survives_illegal_chars(self):
+        v = make(bvid="BV1Uq4y1r7b5", title="【4\x08K】太过科幻", desc="abc\x08def")
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = export_all([v], base="bad", out_dir=tmp)
+            for k in ("xlsx", "csv", "json", "txt"):
+                self.assertTrue(os.path.exists(saved[k]), k)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 from datetime import datetime
 from typing import Any, Iterable, List, Tuple
 
@@ -109,6 +110,15 @@ def _row_for_xlsx(v: Any, columns: list) -> dict:
     """根据 columns 列表，从 record 取出对应字段。"""
     d = v.to_dict() if hasattr(v, "to_dict") else dict(v.__dict__)
     return {label: d.get(key, "") for key, label in columns}
+
+
+# xlsx 底层是 XML 1.0，不允许 \x00-\x08 / \x0b / \x0c / \x0e-\x1f 控制字符
+# （B 站标题/简介里偶尔带 \x08，openpyxl 会直接抛 IllegalCharacterError）
+_ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _xlsx_safe(val: Any) -> Any:
+    return _ILLEGAL_XML_RE.sub("", val) if isinstance(val, str) else val
 
 
 # ---- 去重（视频，按 bv/av） ----
@@ -220,7 +230,7 @@ def save_xlsx(videos: Iterable[VideoInfo], path: str) -> str:
     videos_list = list(videos)
     for v in videos_list:
         row = _row_for_xlsx(v, XLSX_COLUMNS)
-        ws.append([row[label] for _, label in XLSX_COLUMNS])
+        ws.append([_xlsx_safe(row[label]) for _, label in XLSX_COLUMNS])
 
     _set_column_widths(ws, videos_list, XLSX_COLUMNS)
     ws.freeze_panes = "A2"
@@ -461,7 +471,7 @@ def save_xlsx_multi(
             cell.alignment = alignment
         for v in items:
             row = _row_for_xlsx(v, columns)
-            ws.append([row[label] for _, label in columns])
+            ws.append([_xlsx_safe(row[label]) for _, label in columns])
         _set_column_widths(ws, items, columns)
         ws.freeze_panes = "A2"
 
