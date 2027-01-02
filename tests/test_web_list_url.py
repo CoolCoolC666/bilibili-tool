@@ -59,11 +59,29 @@ class TestListUrlAsUp(unittest.TestCase):
         self.assertEqual(kwargs.get("uid"), 5271600)
         self.assertTrue(kwargs.get("unlimited"))
 
-    def test_main_job_guides_list_url_to_author_page(self):
-        job = self.webapp.Job("t1", LIST_URL, {"allow_bare_numbers": False})
-        self.webapp._run_job(job)
-        self.assertEqual(job.status, "error")
-        self.assertIn("按 UP 主抓取", job.error)
+    def test_main_job_expands_list_url_into_video_fetch(self):
+        """v3.1.4+：主页面 /list/ 链接 → 展开成该 UP 的全部视频 → 走视频抓取规则。"""
+        archives = [
+            {"bvid": "BV1aaaaaaaaa", "aid": 1, "title": "a", "pubdate": 1, "_source": "uapis.cn"},
+            {"bvid": "BV1bbbbbbbbb", "aid": 2, "title": "b", "pubdate": 2, "_source": "uapis.cn"},
+        ]
+        with patch("web.app._build_chain") as mock_build, \
+             patch("web.app._do_fetch_pass") as mock_pass, \
+             patch("web.app.export_all", return_value={"xlsx": "/tmp/x.xlsx"}):
+            chain = MagicMock()
+            chain.fetch_author_archives.return_value = archives
+            mock_build.return_value = (chain, None)
+            mock_pass.return_value = []
+            job = self.webapp.Job("t1", LIST_URL, {"allow_bare_numbers": False, "no_cache": True})
+            self.webapp._run_job(job)
+        self.assertEqual(job.status, "done")
+        _, kwargs = chain.fetch_author_archives.call_args
+        self.assertEqual(kwargs.get("uid"), 5271600)
+        self.assertTrue(kwargs.get("unlimited"))
+        items = mock_pass.call_args[0][1]
+        self.assertEqual([(p.kind, p.value) for p in items],
+                         [("bv", "BV1aaaaaaaaa"), ("bv", "BV1bbbbbbbbb")])
+        self.assertEqual(job.total, 2)
 
 
 if __name__ == "__main__":

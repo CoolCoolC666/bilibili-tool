@@ -28,6 +28,7 @@ from bilibili_tool import (
     BilibiliBangumiFetcher,
     BilibiliVideoFetcher,
     Cache,
+    ParsedItem,
     expand_short_urls,
     export_all,
     export_all_multi,
@@ -316,6 +317,32 @@ def _run_job(job: Job) -> None:
         bangumi_items = [p for p in parsed if p.kind in ("bangumi_ss", "bangumi_ep")]
         up_items = [p for p in parsed if p.kind == "up"]
 
+        # v3.1.4+：/list/{mid}/ 播单链接 / space 链接 → 展开成该 UP 的全部视频，再走视频抓取规则
+        if up_items:
+            seen_bv = {p.value for p in video_items if p.kind == "bv"}
+            try:
+                chain, chain_err = _build_chain("auto")
+            except Exception as e:
+                chain, chain_err = None, str(e)
+            if chain_err:
+                job.push_log(f"⚠ 播单展开初始化失败：{chain_err}")
+            else:
+                for up in up_items:
+                    try:
+                        job.push_log(f"📃 UP 主/播单链接：拉取 UID {up.value} 的全部视频列表...")
+                        archives = chain.fetch_author_archives(uid=int(up.value), unlimited=True)
+                    except Exception as e:
+                        job.push_log(f"  ⚠ UID {up.value} 列表拉取失败：{e}")
+                        continue
+                    added = 0
+                    for a in archives:
+                        bv = a.get("bvid")
+                        if bv and bv not in seen_bv:
+                            seen_bv.add(bv)
+                            video_items.append(ParsedItem("bv", bv, bv))
+                            added += 1
+                    job.push_log(f"  → UID {up.value}：{len(archives)} 条视频，新增 {added} 条待抓详情")
+
         # 应用 fetch 开关
         if not job.options.get("fetch_articles", True):
             if article_items:
@@ -329,14 +356,7 @@ def _run_job(job: Job) -> None:
         job.total = len(video_items) + len(article_items) + len(bangumi_items)
         if job.total == 0:
             job.status = "error"
-            if up_items:
-                # v3.1.3+：/list/{mid}/ 播单链接或 space 链接 → 引导去「按 UP 主抓取」页
-                job.error = (
-                    f"输入是 UP 主 / 播单链接（{len(up_items)} 个），主页面不直接抓 UP 主，"
-                    "请到「按 UP 主抓取」页面（/author）粘贴"
-                )
-            else:
-                job.error = "过滤后没有需要抓取的项目。"
+            job.error = "UP 主 / 播单链接展开后没有视频。" if up_items else "过滤后没有需要抓取的项目。"
             job.push_log("❌ " + job.error)
             return
         job.push_log(
