@@ -446,6 +446,50 @@ class TestParseSpace(unittest.TestCase):
         self.assertEqual(items[0].kind, "up")
 
 
+class TestParseList(unittest.TestCase):
+    """v3.1.3+：UP 主「全部视频」播单链接（/list/{mid}/）→ kind="up"。"""
+
+    def test_list_url_full(self):
+        url = (
+            "https://www.bilibili.com/list/5271600/"
+            "?spm_id_from=333.1387.0.0&sort_field=pubtime&tid=0"
+            "&oid=117297972905824&bvid=BV1ZTeh6BEtN&desc=0"
+        )
+        items = parse_text(url)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].kind, "up")
+        self.assertEqual(items[0].value, "5271600")
+
+    def test_list_url_no_query(self):
+        for url in (
+            "https://www.bilibili.com/list/53456",
+            "https://www.bilibili.com/list/53456/",
+            "https://m.bilibili.com/list/53456/?bvid=BV1ZTeh6BEtN",
+        ):
+            items = parse_text(url)
+            self.assertEqual(len(items), 1, url)
+            self.assertEqual(items[0].kind, "up", url)
+            self.assertEqual(items[0].value, "53456", url)
+
+    def test_list_url_with_allow_bare_numbers(self):
+        """_parse_uids_from_input 实际调用形态：允许裸数字时也不能把 oid/bvid 拆出来。"""
+        url = (
+            "https://www.bilibili.com/list/5271600/"
+            "?oid=117297972905824&bvid=BV1ZTeh6BEtN"
+        )
+        items = parse_text(url, allow_bare_numbers=True)
+        self.assertEqual(len(items), 1)
+        self.assertEqual((items[0].kind, items[0].value), ("up", "5271600"))
+
+    def test_list_url_mixed_with_other(self):
+        text = "https://www.bilibili.com/list/5271600/?bvid=BV1ZTeh6BEtN BV1FpLU62EZW"
+        items = parse_text(text)
+        self.assertEqual(
+            [(p.kind, p.value) for p in items],
+            [("up", "5271600"), ("bv", "BV1FpLU62EZW")],
+        )
+
+
 class TestExtractTargetFromHtml(unittest.TestCase):
     """v2.9.0+：从 b23.tv 返回的 HTML 提取真实目标 URL。"""
 
@@ -582,6 +626,20 @@ class TestExpandShortUrlFromHtml(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertEqual(out[0].kind, "up")
         self.assertEqual(out[0].value, "473965081")
+
+    @patch("bilibili_tool.parser.requests.Session")
+    def test_list_short_url(self, mock_sess_cls):
+        """/list/{mid}/ 播单页短链展开 → kind='up'（query 里的 bvid 不另算）"""
+        sess = MagicMock()
+        mock_sess_cls.return_value = sess
+        target = "https://www.bilibili.com/list/5271600/?bvid=BV1ZTeh6BEtN"
+        html = f'<link rel="canonical" href="{target}"/>'
+        sess.get.return_value = _mock_b23_response(target, html)
+        items = [ParsedItem("short_url", "https://b23.tv/x", "https://b23.tv/x")]
+        out = expand_short_urls(items)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0].kind, "up")
+        self.assertEqual(out[0].value, "5271600")
 
     @patch("bilibili_tool.parser.requests.Session")
     def test_space_short_url_via_m_subdomain(self, mock_sess_cls):

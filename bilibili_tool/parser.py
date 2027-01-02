@@ -10,6 +10,7 @@
 - https://www.bilibili.com/bangumi/play/ss12345 -> bangumi_ss（整季）
 - https://www.bilibili.com/bangumi/play/ep12345 -> bangumi_ep（单集）
 - https://space.bilibili.com/123456 -> up（按 UP 主抓取，v2.9.0+）
+- https://www.bilibili.com/list/5271600/?bvid=... -> up（UP 主「全部视频」播单页，数字即 mid，v3.1.3+）
 - https://b23.tv/xxxxxx (短链，需联网解) -> 通过 b23.tv 头跳转后自动分类
 - BV1xxx?p=2 -> bvid + 分 p（当前版本忽略分 p）
 - BV1xxx/?spm_id_from=... -> bvid（忽略 query）
@@ -108,6 +109,14 @@ RE_BANGUMI_EP = re.compile(
 #   2. 手机端：https://m.bilibili.com/space/{uid}?plat_id=...（短链展开后常见）
 RE_SPACE = re.compile(
     r"https?://(?:space\.bilibili\.com/|(?:[a-z0-9-]+\.)?bilibili\.com/space/)(\d{1,20})",
+    re.IGNORECASE,
+)
+# UP 主「全部视频」播单链接（www.bilibili.com/list/{uid}/?bvid=...&oid=...）—— v3.1.3+
+# 播单页的数字即 UP 主 mid（不是合集 season_id）；URL 的 query 常带当前视频的 bvid=，
+# 所以正则要把整段 URL 消费掉，否则 query 里的 bvid 会被 RE_BV 再识别成一条单视频。
+RE_LIST = re.compile(
+    r"https?://(?:[a-z0-9-]+\.)?bilibili\.com/list/(\d{1,20})"
+    r"(?:[/?#][A-Za-z0-9\-._~:/?#\[\]@!$&'*+,;=%]*)?",
     re.IGNORECASE,
 )
 # b23.tv 短链
@@ -213,6 +222,14 @@ def parse_text(text: str, *, allow_bare_numbers: bool = False) -> List[ParsedIte
 
     # 1e) UP 主空间链接（space.bilibili.com/{uid}）—— v2.9.0+ 按 UP 主抓取
     for m in RE_SPACE.finditer(text):
+        if _overlaps(m.span()):
+            continue
+        collected.append((m.start(), ParsedItem("up", m.group(1), m.group(0))))
+        _mark(m.span())
+
+    # 1f) UP 主「全部视频」播单链接（bilibili.com/list/{uid}/?bvid=...）—— v3.1.3+
+    #     整个 URL（含 query 里的 bvid= / oid=）都标记为已消费，避免再被识别成单条视频
+    for m in RE_LIST.finditer(text):
         if _overlaps(m.span()):
             continue
         collected.append((m.start(), ParsedItem("up", m.group(1), m.group(0))))
@@ -347,6 +364,7 @@ def expand_short_urls(
       - /opus/...    -> kind = "article"（is_opus=True）
       - /bangumi/play/ss... -> kind = "bangumi_ss"
       - /bangumi/play/ep... -> kind = "bangumi_ep"
+      - /space/{uid} 或 /list/{uid}/... -> kind = "up"（v3.1.3+ 播单链接）
 
     无法解析的短链会被丢弃，不影响其他项。
     """
@@ -383,6 +401,7 @@ def expand_short_urls(
         m_ss = RE_BANGUMI_SS.search(target)
         m_ep = RE_BANGUMI_EP.search(target)
         m_space = RE_SPACE.search(target)
+        m_list = RE_LIST.search(target)
         if m_opus:
             # v2.8.1+：opus 必须标记 is_opus，走新端点
             classified = ParsedItem("article", m_opus.group(1), it.value, is_opus=True)
@@ -396,6 +415,9 @@ def expand_short_urls(
             # v2.9.0+：手机端短链常跳到 space.bilibili.com/{uid}
             # （canonical 形式如 https://space.bilibili.com/473965081/）
             classified = ParsedItem("up", m_space.group(1), it.value)
+        elif m_list:
+            # v3.1.3+：短链跳到 UP 主「全部视频」播单页（/list/{mid}/?bvid=...）
+            classified = ParsedItem("up", m_list.group(1), it.value)
         else:
             # 退回 video 分类
             parsed = parse_text(target)

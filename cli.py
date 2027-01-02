@@ -60,7 +60,8 @@ def _read_targets(args) -> str:
     print("   例: BV1FpLU62EZW 170001 https://www.bilibili.com/video/BV1xxx")
     print("   例: https://www.bilibili.com/read/cv12345 https://www.bilibili.com/bangumi/play/ss67890")
     print("   例: https://b23.tv/HXDxEfr   (短链自动展开 + 自动分类)")
-    print("   例: https://space.bilibili.com/473965081   (按 UP 主抓取，配合 --days/--max)\n")
+    print("   例: https://space.bilibili.com/473965081   (按 UP 主抓取，配合 --days/--max)")
+    print("   例: https://www.bilibili.com/list/473965081/   (UP 主「全部视频」播单链接，等同 space 链接)\n")
     return input("👉 输入待抓取的 ID / 链接: ")
 
 
@@ -292,8 +293,9 @@ def main(argv=None) -> int:
             "按 UP 主 UID（mid）抓取其所有投稿视频。\n"
             "配合 --days / --max / --since / --until 使用。\n"
             "例：--from-up 3546672833497872 --days 7\n"
-            "也可以直接贴 space 链接（无需 --from-up）：\n"
-            "例：python cli.py https://space.bilibili.com/473965081 --days 7"
+            "也可以直接贴 space 链接或 /list/<UID>/ 播单链接（无需 --from-up）：\n"
+            "例：python cli.py https://space.bilibili.com/473965081 --days 7\n"
+            "例：python cli.py https://www.bilibili.com/list/473965081/ --days 7"
         ),
     )
     author.add_argument(
@@ -450,7 +452,7 @@ def main(argv=None) -> int:
 
     if args.author_list:
         if not up_uids:
-            print("[!] --author-list 需要指定 UP 主（--from-up UID 或 space 链接）")
+            print("[!] --author-list 需要指定 UP 主（--from-up UID 或 space / list 链接）")
             return 1
         since_dt = None
         until_dt = None

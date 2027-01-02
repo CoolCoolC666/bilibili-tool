@@ -314,6 +314,7 @@ def _run_job(job: Job) -> None:
         video_items = [p for p in parsed if p.kind in ("av", "bv")]
         article_items = [p for p in parsed if p.kind == "article"]
         bangumi_items = [p for p in parsed if p.kind in ("bangumi_ss", "bangumi_ep")]
+        up_items = [p for p in parsed if p.kind == "up"]
 
         # 应用 fetch 开关
         if not job.options.get("fetch_articles", True):
@@ -328,7 +329,14 @@ def _run_job(job: Job) -> None:
         job.total = len(video_items) + len(article_items) + len(bangumi_items)
         if job.total == 0:
             job.status = "error"
-            job.error = "过滤后没有需要抓取的项目。"
+            if up_items:
+                # v3.1.3+：/list/{mid}/ 播单链接或 space 链接 → 引导去「按 UP 主抓取」页
+                job.error = (
+                    f"输入是 UP 主 / 播单链接（{len(up_items)} 个），主页面不直接抓 UP 主，"
+                    "请到「按 UP 主抓取」页面（/author）粘贴"
+                )
+            else:
+                job.error = "过滤后没有需要抓取的项目。"
             job.push_log("❌ " + job.error)
             return
         job.push_log(
@@ -486,7 +494,7 @@ def author_page():
 
 
 def _parse_uids_from_input(text: str) -> list:
-    """从用户输入里抠出所有 uid（支持：纯数字 / space 链接 / 手机端短链）。"""
+    """从用户输入里抠出所有 uid（支持：纯数字 / space 链接 / /list/ 播单链接 / 手机端短链）。"""
     import re
     items = parse_text(text, allow_bare_numbers=True)
     uids = []
@@ -1359,7 +1367,7 @@ def author_list():
     data = request.get_json(force=True, silent=True) or {}
     text = (data.get("inputs") or "").strip()
     if not text:
-        return jsonify({"error": "请至少输入 1 个 UP 主（UID / space 链接 / 短链）"}), 400
+        return jsonify({"error": "请至少输入 1 个 UP 主（UID / space 链接 / /list/ 播单链接 / 短链）"}), 400
 
     uids = _parse_uids_from_input(text)
     if not uids:
@@ -1525,7 +1533,7 @@ def author_profile():
     data = request.get_json(force=True, silent=True) or {}
     text = (data.get("inputs") or "").strip()
     if not text:
-        return jsonify({"error": "请输入至少 1 个 UP 主（UID / space 链接 / 短链）"}), 400
+        return jsonify({"error": "请输入至少 1 个 UP 主（UID / space 链接 / /list/ 播单链接 / 短链）"}), 400
 
     uids = _parse_uids_from_input(text)
     if not uids:
