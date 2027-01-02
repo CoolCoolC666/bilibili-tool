@@ -98,4 +98,4 @@ __all__ = [
     "filter_valid",
 ]
 
-__version__ = "3.1.0-alpha"
+__version__ = "3.1.6-alpha"
