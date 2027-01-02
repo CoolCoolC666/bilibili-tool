@@ -50,11 +50,13 @@ from bilibili_tool.models import ArticleInfo, BangumiInfo, VideoInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-DEFAULT_CACHE = os.path.join(ROOT, "data", "cache.json")
-DEFAULT_CACHE_ARTICLE = os.path.join(ROOT, "data", "cache_article.json")
-DEFAULT_CACHE_BANGUMI = os.path.join(ROOT, "data", "cache_bangumi.json")
-DEFAULT_OUT = os.path.join(ROOT, "output")
-DEFAULT_XLSX = os.path.join(ROOT, "output", "xlsx")  # v3.0.1+：XLSX 单独目录
+# 数据/导出根目录默认在项目根；Mini App 等宿主可用 BILIBILI_DATA_DIR 指到自己的持久化目录
+DATA_ROOT = os.environ.get("BILIBILI_DATA_DIR") or ROOT
+DEFAULT_CACHE = os.path.join(DATA_ROOT, "data", "cache.json")
+DEFAULT_CACHE_ARTICLE = os.path.join(DATA_ROOT, "data", "cache_article.json")
+DEFAULT_CACHE_BANGUMI = os.path.join(DATA_ROOT, "data", "cache_bangumi.json")
+DEFAULT_OUT = os.path.join(DATA_ROOT, "output")
+DEFAULT_XLSX = os.path.join(DEFAULT_OUT, "xlsx")  # v3.0.1+：XLSX 单独目录
 BATCH_DIR = os.path.join(DEFAULT_OUT, "batches")  # 长任务批次文件：每 50 帖一个 CSV
 
 app = Flask(
