@@ -213,6 +213,8 @@ class Job:
 
 _JOBS: Dict[str, Job] = {}
 _JOBS_LOCK = threading.Lock()
+# 长任务每抓到这么多条就把缓存落盘一次，进程被杀也能从断点续跑
+CACHE_SAVE_EVERY = 50
 
 
 def _do_fetch_pass(
@@ -231,6 +233,7 @@ def _do_fetch_pass(
     if not items:
         return results
     job.push_log(f"  {progress_label} 共 {len(items)} 个")
+    pending_save = 0
     for i, p in enumerate(items, 1):
         sk = skeleton_fn(p)
         if cache is not None:
@@ -261,6 +264,13 @@ def _do_fetch_pass(
             )
         if cache is not None:
             cache.put(info)
+            pending_save += 1
+            if pending_save >= CACHE_SAVE_EVERY:
+                try:
+                    cache.save()
+                except OSError as e:
+                    job.push_log(f"⚠ 缓存保存失败: {e}")
+                pending_save = 0
         if i < len(items) and delay > 0:
             time.sleep(delay)
     return results
